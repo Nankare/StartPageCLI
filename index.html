@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>StartPageCLI</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="terminal" aria-label="StartPageCLI terminal">
+    <div class="banner">StartPageCLI v1.1.0</div>
+    <div class="copyright">Copyright (C) OrangeChosu All rights reserved.</div>
+    <div id="output" class="output" role="log" aria-live="polite"></div>
+    <form id="command-form" autocomplete="off">
+      <label class="prompt" for="command"><span id="username">startpagecli</span><span>@Chrome ~ $</span></label>
+      <input id="command" name="command" aria-label="Enter a command" spellcheck="false" autofocus>
+    </form>
+    <div id="suggestions" class="suggestions" role="listbox" aria-label="Search suggestions" hidden></div>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
+
+
