@@ -12,6 +12,7 @@ let selectedSuggestion = -1;
 let suggestionTimer;
 let suggestionRequest = 0;
 const sessionStartedAt = performance.now();
+let matrixAnimation = null;
 const builtinCommands = ['help','man','username','whoami','hostname','history','uname','uptime','which','alias','unalias','printenv','cowsay','fortune','matrix','sl','banner','neofetch','search','open','shortcut','sudo','date','clear','about'];
 
 chrome.storage.local.get({ username: 'startpagecli', shortcuts: {}, aliases: {} }, data => {
@@ -22,6 +23,75 @@ chrome.storage.local.get({ username: 'startpagecli', shortcuts: {}, aliases: {} 
 function cleanUsername(value) { return String(value ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24); }
 function print(text, type = '') {
   const row = document.createElement('div'); row.className = `line ${type}`; row.textContent = text; output.append(row); output.scrollTop = output.scrollHeight;
+}
+function stopMatrixAnimation() {
+  if (!matrixAnimation) return;
+  cancelAnimationFrame(matrixAnimation.frame);
+  window.removeEventListener('resize', matrixAnimation.resize);
+  document.removeEventListener('keydown', matrixAnimation.keydown);
+  matrixAnimation.canvas.remove();
+  matrixAnimation = null;
+}
+function startMatrixAnimation() {
+  stopMatrixAnimation();
+  const canvas = document.createElement('canvas');
+  canvas.className = 'matrix-canvas';
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', 'Animated Matrix rain. Enter another command or press Control+C to stop.');
+  output.append(canvas);
+  output.scrollTop = output.scrollHeight;
+  const context = canvas.getContext('2d');
+  if (!context) { canvas.remove(); print('Canvas animation is not available.', 'error'); return; }
+  const cellWidth = 10;
+  const fontSize = 14;
+  let width = 0;
+  let height = 0;
+  let columns = 0;
+  let drops = [];
+  let lastFrame = 0;
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.floor(width * ratio);
+    canvas.height = Math.floor(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.font = `${fontSize}px ui-monospace, Consolas, monospace`;
+    context.textBaseline = 'top';
+    columns = Math.max(1, Math.floor(width / cellWidth));
+    drops = Array.from({ length: columns }, () => -Math.random() * 30);
+  };
+  const keydown = event => {
+    if (event.ctrlKey && event.key.toLowerCase() === 'c') {
+      event.preventDefault();
+      stopMatrixAnimation();
+      print('^C', 'muted');
+    }
+  };
+  matrixAnimation = { canvas, frame: 0, resize, keydown };
+  document.addEventListener('keydown', keydown);
+  window.addEventListener('resize', resize);
+  resize();
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ#$%&*+-';
+  const draw = now => {
+    if (!matrixAnimation || matrixAnimation.canvas !== canvas) return;
+    if (now - lastFrame >= 38) {
+      context.fillStyle = 'rgba(0, 0, 0, 0.12)';
+      context.fillRect(0, 0, width, height);
+      for (let column = 0; column < columns; column++) {
+        const y = drops[column] * fontSize;
+        context.fillStyle = '#00ff41';
+        context.fillText(chars[Math.floor(Math.random() * chars.length)], column * cellWidth, y);
+        context.fillStyle = '#008f11';
+        if (y > height && Math.random() > 0.975) drops[column] = -Math.random() * 20;
+        else drops[column] += 1;
+      }
+      lastFrame = now;
+    }
+    matrixAnimation.frame = requestAnimationFrame(draw);
+  };
+  matrixAnimation.frame = requestAnimationFrame(draw);
 }
 function tokenize(text) {
   const tokens = []; const pattern = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|(\S+)/g; let match;
@@ -142,7 +212,7 @@ function help(topic = '') {
     printenv: ['printenv [name]', 'Show browser-safe environment values such as USER, HOSTNAME, BROWSER, and PLATFORM. The browser does not expose operating-system environment variables.'],
     cowsay: ['cowsay <text>', 'Display text in a speech bubble with a terminal cow.'],
     fortune: ['fortune', 'Display a random built-in quote.'],
-    matrix: ['matrix', 'Display a static Matrix-inspired terminal preview.'],
+    matrix: ['matrix', 'Run animated Matrix-style rain until another command or Ctrl+C.'],
     sl: ['sl', 'Display a small ASCII steam locomotive.'],
     banner: ['banner <text>', 'Display up to 14 characters in large block letters.'],
     neofetch: ['neofetch', 'Display a compact system summary using information available to the browser.'],
@@ -177,7 +247,7 @@ function help(topic = '') {
   print('  printenv [name]                 Show browser-safe environment values');
   print('  cowsay <text>                   Put text in a cow speech bubble');
   print('  fortune                         Show a random quote');
-  print('  matrix                          Show a Matrix-style preview');
+  print('  matrix                          Run animated Matrix-style rain');
   print('  sl                              Show an ASCII steam locomotive');
   print('  banner <text>                   Show large block letters');
   print('  neofetch                        Show browser-safe system information');
@@ -194,6 +264,7 @@ function help(topic = '') {
 }
 function execute(raw) {
   const text = raw.trim(); if (!text) return;
+  stopMatrixAnimation();
   print(`${usernameLabel.textContent}@Chrome ~ $ ${text}`, 'muted');
   let tokens = tokenize(text); let command = (tokens.shift() || '').toLowerCase(); let arg = tokens.join(' ');
   if (command === 'sudo') {
@@ -296,13 +367,7 @@ function execute(raw) {
       ];
       print(fortunes[Math.floor(Math.random() * fortunes.length)], 'ok'); break;
     }
-    case 'matrix': {
-      const chars = '01アイウエオカキクケコ';
-      for (let row = 0; row < 8; row++) {
-        print(Array.from({ length: 48 }, () => chars[Math.floor(Math.random() * chars.length)]).join(''), 'ok');
-      }
-      break;
-    }
+    case 'matrix': startMatrixAnimation(); break;
     case 'sl':
       print('      ====        ________                 ___________');
       print('  _D _|  |_______/        \\__I_I_____===__|_________|');
@@ -365,7 +430,7 @@ function execute(raw) {
     }
     case 'date': print(new Date().toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'medium' }), 'ok'); break;
     case 'clear': output.replaceChildren(); break;
-    case 'about': print('StartPageCLI v1.0.0 — A CLI-inspired start page for Chrome.', 'ok'); break;
+    case 'about': print('StartPageCLI v1.1.1 — A CLI-inspired start page for Chrome.', 'ok'); break;
     default:
       if (isDirectUrl(text)) {
         try { window.location.href = normalizeUrl(text); }
@@ -389,6 +454,9 @@ input.addEventListener('keydown', event => {
   if (event.key === 'ArrowDown') { event.preventDefault(); if (historyIndex < history.length - 1) input.value = history[++historyIndex]; else { historyIndex = history.length; input.value = ''; } updateSuggestions(); }
   if (event.key === 'Escape') { input.value = ''; hideSuggestions(); }
 });
+
+
+
 
 
 
